@@ -25,11 +25,13 @@ public sealed class AndroidApkVerificationTests
         {
             var damaged = Path.Combine(directory, "damaged.apk");
             File.Copy(apk, damaged);
+            // 翻转文件中段而非 ZIP 头部字节，确保命中签名内容摘要校验而非 Manifest 读取失败。
             using (var file = File.Open(damaged, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
-                file.Position = 100;
+                var offset = file.Length / 2;
+                file.Position = offset;
                 var original = file.ReadByte();
-                file.Position = 100;
+                file.Position = offset;
                 file.WriteByte((byte)(original ^ 0x80));
             }
             await Assert.ThrowsAsync<InvalidDataException>(() => inspector.InspectAsync(damaged));
