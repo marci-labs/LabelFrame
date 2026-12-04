@@ -363,13 +363,13 @@ Docker 部署继续沿用原来的镜像＋资源包更新方式：镜像内置 
 
 | 配置 / 环境变量 | 用途 |
 |---|---|
-| `Server.AndroidJavaPath` / `LABELFRAME_ANDROID_JAVA` | JDK 17+ 的 `java` / `java.exe` 绝对路径 |
+| `Server.AndroidJavaPath` / `LABELFRAME_ANDROID_JAVA` | Java 17+ 的 `java` / `java.exe` 绝对路径；非容器部署不带预编译桥接，须为 JDK 17+（源码直跑需要编译器）；官方镜像已指向内置的精简运行时 |
 | `Server.AndroidApksignerJarPath` / `LABELFRAME_ANDROID_APKSIGNER_JAR` | 官方 Android SDK Build Tools `lib/apksigner.jar` 绝对路径 |
 | `Server.AndroidAapt2Path` / `LABELFRAME_ANDROID_AAPT2` | 同套 Build Tools `aapt2` / `aapt2.exe` 绝对路径 |
 | `Server.AndroidPublisherSha256` / `LABELFRAME_ANDROID_PUBLISHER_SHA256` | 管理员从可信发行证书预先核实的 64 位十六进制 SHA256，不从上传包自动认领 |
 | `Server.AndroidUpdatesPath` / `LABELFRAME_SERVER_ANDROID_UPDATES` | 独立快照目录，默认服务器数据目录下 `android-updates`，须持久化与备份 |
 
-更新发布不使用专用管理口令，同源规则和部署边界见上文。非容器 Windows/Linux 仍需 JDK 与适合本平台的工具；Docker 内置 JDK17、固定摘要的 apksig 与 aapt2，运行时不下载工具。可信指纹不从上传包自动取得；仅接受非调试、单一签名、无轮转且具更新元数据的宿主包。旧包仍可手工下载，不能靠改文件名成为受控更新。
+更新发布不使用专用管理口令，同源规则和部署边界见上文。Docker 镜像在构建期预编译验签桥接 `ApkVerifierBridge.jar`，并内置只含基础模块与椭圆曲线加密模块的 `jlink` 精简 Java 17 运行时（不含 `javac` 与完整 JDK）、固定摘要的 apksig 与 aapt2，运行时不下载工具；非容器 Windows/Linux 的发布产物不带预编译桥接，沿用源码直跑，仍需 JDK 17+ 与适合本平台的工具。可信指纹不从上传包自动取得；仅接受非调试、单一签名、无轮转且具更新元数据的宿主包。旧包仍可手工下载，不能靠改文件名成为受控更新。
 
 PDA 不提供管理员人工故障恢复入口，旧客户端的管理口令验证请求也被拒绝。正常升级后的自动版本/配置/服务健康检查继续保留，异常不会冒充成功。必要时由管理员人工处理或卸载重装；覆盖安装不保证消除异常，卸载重装会丢失本机配置和作业记录，产品不会自动清数据。
 

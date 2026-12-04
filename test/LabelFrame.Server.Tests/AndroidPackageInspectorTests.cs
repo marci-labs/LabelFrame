@@ -48,6 +48,28 @@ public sealed class AndroidPackageInspectorTests
         await Assert.ThrowsAsync<InvalidDataException>(() => new AndroidPackageInspector(null, null, null, new string('A', 64)).InspectAsync("missing.apk"));
     }
 
+    [Fact]
+    public void Bridge_arguments_prefer_precompiled_jar_and_fallback_to_source()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "lfbridge-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            Assert.Throws<InvalidDataException>(() => AndroidPackageInspector.BuildBridgeArguments(dir, "/opt/apksig.jar", "/tmp/app.apk"));
+
+            var sourcePath = Path.Combine(dir, "ApkVerifierBridge.java");
+            File.WriteAllText(sourcePath, "class ApkVerifierBridge {}");
+            var sourceArgs = AndroidPackageInspector.BuildBridgeArguments(dir, "/opt/apksig.jar", "/tmp/app.apk");
+            Assert.Equal(new[] { "-cp", "/opt/apksig.jar", sourcePath, "/tmp/app.apk" }, sourceArgs);
+
+            var jarPath = Path.Combine(dir, "ApkVerifierBridge.jar");
+            File.WriteAllBytes(jarPath, [0x50, 0x4B, 0x05, 0x06]);
+            var jarArgs = AndroidPackageInspector.BuildBridgeArguments(dir, "/opt/apksig.jar", "/tmp/app.apk");
+            Assert.Equal(new[] { "-cp", $"/opt/apksig.jar{Path.PathSeparator}{jarPath}", "ApkVerifierBridge", "/tmp/app.apk" }, jarArgs);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     private static AndroidUpdatePackage Parse(string badging, string tree) => AndroidPackageInspector.ParseMetadata(badging, tree,
         new(1, "1.5.1", "2.0.0"), new string('A', 64), new string('B', 64), 3);
 }
