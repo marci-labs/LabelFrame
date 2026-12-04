@@ -17,16 +17,16 @@ public sealed class AndroidPackageInspector(string? javaPath, string? apksignerJ
     public async Task<AndroidUpdatePackage> InspectAsync(string path, CancellationToken cancellationToken = default)
     {
         if (!AndroidUpdateContract.IsDigest(trustedPublisher)) throw new InvalidDataException("尚未配置可信 Android 发布证书 SHA256。");
-        var bridge = Path.Combine(AppContext.BaseDirectory, "ApkVerifierBridge.java");
-        foreach (var tool in new[] { javaPath, apksignerJarPath, aapt2Path, bridge })
+        foreach (var tool in new[] { javaPath, apksignerJarPath, aapt2Path })
             if (string.IsNullOrWhiteSpace(tool) || !Path.IsPathFullyQualified(tool) || !File.Exists(tool))
-                throw new InvalidDataException("Android 发布校验工具未配置：需要 JDK 17+、apksigner.jar 与 aapt2 的绝对路径。");
+                throw new InvalidDataException("Android 发布校验工具未配置：需要 Java 17+、apksigner.jar 与 aapt2 的绝对路径。");
+        var bridgeArgs = BuildBridgeArguments(AppContext.BaseDirectory, apksignerJarPath!, Path.GetFullPath(path));
         await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (file.Length is <= 0 or > AndroidUpdateContract.MaxPackageBytes) throw new InvalidDataException("APK 大小超出受控升级限制。");
         var before = Convert.ToHexString(await SHA256.HashDataAsync(file, cancellationToken));
         try
         {
-            var fingerprint = Encoding.UTF8.GetString(await InspectionProcess.RunAsync(javaPath!, ["-cp", apksignerJarPath!, bridge, Path.GetFullPath(path)], cancellationToken)).Trim();
+            var fingerprint = Encoding.UTF8.GetString(await InspectionProcess.RunAsync(javaPath!, bridgeArgs, cancellationToken)).Trim();
             if (!AndroidUpdateContract.IsDigest(fingerprint) || !string.Equals(fingerprint, trustedPublisher, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("APK 发布证书与预配置可信指纹不一致。");
             var badging = Encoding.UTF8.GetString(await InspectionProcess.RunAsync(aapt2Path!, ["dump", "badging", Path.GetFullPath(path)], cancellationToken));
@@ -60,6 +60,18 @@ public sealed class AndroidPackageInspector(string? javaPath, string? apksignerJ
         catch (Win32Exception ex) { throw new InvalidDataException("Android 校验工具启动失败。", ex); }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         { throw new InvalidDataException("Android 校验工具执行超时。", ex); }
+    }
+
+    /// <summary>选择验签桥接的启动形态：优先预编译 jar，其次源码直跑，都缺失则拒绝发布。</summary>
+    internal static string[] BuildBridgeArguments(string baseDirectory, string apksignerJarPath, string apkPath)
+    {
+        var bridgeJar = Path.Combine(baseDirectory, "ApkVerifierBridge.jar");
+        if (File.Exists(bridgeJar))
+            return ["-cp", $"{apksignerJarPath}{Path.PathSeparator}{bridgeJar}", "ApkVerifierBridge", apkPath];
+        var bridgeSource = Path.Combine(baseDirectory, "ApkVerifierBridge.java");
+        if (File.Exists(bridgeSource))
+            return ["-cp", apksignerJarPath, bridgeSource, apkPath];
+        throw new InvalidDataException("Android 发布校验工具未配置：缺少 ApkVerifierBridge 验签桥接文件。");
     }
 
     internal static AndroidUpdatePackage ParseMetadata(string badging, string tree, AndroidUpdateMetadata metadata, string publisher, string hash, long size)

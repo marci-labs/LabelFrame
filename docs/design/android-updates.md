@@ -46,7 +46,9 @@ APK 内增加被签名覆盖的升级协议/服务端兼容范围元数据，校
 
 APK 内 `assets/labelframe-update.json` 固定为 `{ "protocol": 1, "minServerVersion": "1.5.1", "maxServerVersion": "2.0.0" }`；服务端范围为含下限、不含上限。元数据最多 4KiB，ZIP 条目最多 20000、拒绝重复路径，APK 最多 64MiB。版本从编译 Manifest 的 versionCode/versionCodeMajor 组成 long；versionName 仅展示。原生库路径与 aapt2 报告的 ABI 须相符。
 
-校验调用使用固定 `ApkVerifierBridge.java`，由 JDK 17+ 源文件启动器加载部署指定的官方 apksigner.jar 内 `ApkVerifier`。必须完整验证成功、具备 v2 签名、只有一个 signer 且无签名轮转 lineage；证书 DER 的 SHA256 须等于部署预置值。`aapt2 dump badging/xmltree` 提供真实包信息；每次子进程限 30 秒、stdout 1MiB/stderr 64KiB，命令参数不经 shell。工具或指纹缺失时仅发布失败，已有手动分发不受影响。
+校验调用经 `java -cp` 加载部署指定的官方 `apksig`（`apksigner.jar`）内 `ApkVerifier`：优先使用程序目录下的预编译 `ApkVerifierBridge.jar`，不存在时回退 `ApkVerifierBridge.java`，由 JDK 17+ 源文件启动器直跑。必须完整验证成功、具备 v2 签名、只有一个 signer 且无签名轮转 lineage；证书 DER 的 SHA256 须等于部署预置值。`aapt2 dump badging/xmltree` 提供真实包信息；每次子进程限 30 秒、stdout 1MiB/stderr 64KiB，命令参数不经 shell。工具或指纹缺失时仅发布失败，已有手动分发不受影响。
+
+容器内的 Java 运行时是只为这一个验签入口裁剪的：Docker 镜像在构建阶段用 Ubuntu 源的完整 JDK 预编译桥接，再以 `jlink` 只装 `java.base` 与 `jdk.crypto.ec`，最终镜像不含 `javac`、`jmods` 与完整 JDK。`apksig` 与桥接的静态依赖仅有 `java.base`，但 JCA Provider 在运行时动态加载、静态分析看不到：RSA 与 SHA 摘要由 `java.base` 提供，ECDSA 的 `SunEC` 在 `jdk.crypto.ec`，必须显式加入，否则 EC 签名的包会因缺少算法验签失败。非容器发布产物不带预编译 jar，沿用源码直跑，仍要求 JDK 17+；两种形态的 `java`、验签库与 `aapt2` 路径都由 `LABELFRAME_ANDROID_*` 指定。构建期有两个平台事实：`jlink --strip-debug` 调用 `objcopy`，构建阶段需 `binutils`；桥接源码带中文注释而构建容器 locale 为 POSIX，`javac` 须显式 `-encoding UTF-8`。
 
 发布复制到独立 GUID APK 文件，验签成功后以 fsync＋原子替换 JSON 提交发布记录。最多保留 100 个发布批次；同版同摘要可创建不同设备批次，同版不同内容拒绝。全量发布须 `allDevicesConfirmed=true`，只支持 `mode=confirm`。设备状态内存上限 1000 条、带接收时间，重启后重新汇集；它不具有认证效力。候选查询和下载共用设备范围、暂停、签名、版本、SDK、ABI、服务端兼容性判定；客户端提交安装前须再查候选，已提交系统的安装不保证撤销。
 
