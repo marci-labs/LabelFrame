@@ -1,0 +1,51 @@
+本地检查结果摘录（取证日期 2026-12-30；本机 Windows 10，.NET SDK 10.0.405，pnpm）
+
+## web：pnpm lint
+Found 51 warnings and 0 errors.
+（与 DESIGN.md 记录的存量 51 条一致，无新增）
+
+## web：pnpm test（client 模式）
+ Test Files  65 passed (65)
+      Tests  787 passed (787)
+   Duration  15.67s (environment 41%, tests 41%, import 14%, transform 3%)
+
+## web：pnpm test（VITE_UI_MODE=server）
+ Test Files  65 passed (65)
+      Tests  787 passed (787)
+   Duration  15.74s (environment 43%, tests 40%, import 13%, transform 2%, setup 1%)
+
+## web：pnpm build / pnpm build:server —— 两份 index.html 的资源引用
+dist/href="favicon.svg"
+dist/href="favicon.ico"
+dist/href="apple-touch-icon.png"
+dist/src="./assets/index-CWB0YiFY.js"
+dist/href="./assets/index-DCG1A7Rj.css"
+dist-server/href="favicon.svg"
+dist-server/href="favicon.ico"
+dist-server/href="apple-touch-icon.png"
+dist-server/src="./assets/index-CjFkd5K4.js"
+dist-server/href="./assets/index-DCG1A7Rj.css"
+
+## dotnet：LabelFrame.Server.Tests（含新增 PackageDownloadHeadTests）
+已通过! - 失败:     0，通过:    11，已跳过:     0，总计:    11，持续时间: 5 s - LabelFrame.Server.Tests.dll (net10.0)
+
+## dotnet：全解决方案构建与全量测试（排除 Perf/Soak）
+按分支提交原样（System.Text.Json 10.0.12）：dotnet build LabelFrame.slnx 在还原阶段失败——LabelFrame.Bootstrapper 固定引用的
+System.Text.Json 10.0.12 命中两条高危公告（CVE-2026-128145、CVE-2026-136570，NU1903 按错误处理），修复版本 10.0.16。
+本分支未改动该工程，master 同样受影响（master 最近一次 CI 为 2026-12-04，早于公告）。
+
+实验（不落盘，已还原）：仅把该引用改为 10.0.16 后，dotnet build LabelFrame.slnx 通过（0 警告 0 错误）；
+在同一批新二进制上 dotnet test 全量结果：
+已通过! - 失败:     0，通过:   282，已跳过:     0，总计:   282，持续时间: 965 ms - LabelFrame.Bootstrapper.Tests.dll (net10.0)
+已通过! - 失败:     0，通过:     3，已跳过:     0，总计:     3，持续时间: 1 s - LabelFrame.ClientHost.Tests.dll (net10.0)
+已通过! - 失败:     0，通过:   133，已跳过:     0，总计:   133，持续时间: 2 s - LabelFrame.AndroidHost.Tests.dll (net10.0)
+已通过! - 失败:     0，通过:    36，已跳过:     0，总计:    36，持续时间: 6 s - LabelFrame.Api.Tests.dll (net10.0)
+已通过! - 失败:     0，通过:   232，已跳过:     1，总计:   233，持续时间: 18 s - LabelFrame.Server.Tests.dll (net10.0)
+已通过! - 失败:     0，通过:   329，已跳过:     0，总计:   329，持续时间: 30 s - LabelFrame.Core.Tests.dll (net10.0)
+失败!  - 失败:     1，通过:   615，已跳过:     0，总计:   616，持续时间: 1 m 11 s - LabelFrame.WinHost.Tests.dll (net10.0)
+合计 1630 通过、1 跳过、1 失败（见下）。
+
+## 本机环境问题（与本迭代改动无关，如实记录）
+LabelFrame.WinHost.Tests.UpdateSupervisorTests.Relauncher_waits_exact_parent_exit_and_keeps_original_user 在本机稳定超时
+（System.TimeoutException: 监督进程没有输出验证结果，40 s），单独重跑 4 次均失败；该用例经 PowerShell 拉起更新监督进程，
+WinHost / Updates 源码与测试文件和 master 逐字节一致、自 2026-10-24 未改动，判断为本机 PowerShell 环境因素，以 CI 结果为准。

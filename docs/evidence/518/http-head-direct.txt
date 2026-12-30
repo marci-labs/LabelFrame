@@ -1,0 +1,18 @@
+## HEAD /api/client-packages/<file>（直连服务端）
+HTTP/1.1 200 OK
+Content-Length: 26214400
+Content-Type: application/octet-stream
+Date: Wed, 30 Dec 2026 04:18:11 GMT
+Server: Kestrel
+Last-Modified: Wed, 30 Dec 2026 04:07:40 GMT
+Content-Disposition: attachment; filename=LabelFrame-Client-0.0.0-e2e.msi; filename*=UTF-8''LabelFrame-Client-0.0.0-e2e.msi
+
+
+## HEAD /api/pda-packages/<file>（直连服务端）
+HTTP/1.1 200 OK
+Content-Length: 10485760
+Content-Type: application/vnd.android.package-archive
+Content-Disposition: attachment; filename=LabelFrame-AndroidHost-0.0.0-e2e.apk; filename*=UTF-8''LabelFrame-AndroidHost-0.0.0-e2e.apk
+
+## HEAD /api/client-packages/<不存在>（直连服务端）
+HTTP/1.1 404 Not Found

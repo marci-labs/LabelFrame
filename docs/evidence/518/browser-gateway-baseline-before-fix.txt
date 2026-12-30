@@ -1,0 +1,13 @@
+PASS 入口 /labelframe（无尾斜杠）跳转到目录形态 — http://127.0.0.1:53990/labelframe/
+FAIL 页面挂载（#root 有内容） — nodes=0
+PASS 页面标题为 LabelFrame — LabelFrame 标签打印
+FAIL 连接状态灯在线
+FAIL 脚本执行无异常 — TimeoutError: locator.click: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: '下载中心' })[22m
+
+FAIL 没有请求漏到站点根（/labelframe/ 之外） — GET http://127.0.0.1:53990/labelframe | GET http://127.0.0.1:53990/assets/index-Be5fU5uK.js | GET http://127.0.0.1:53990/assets/index-DCG1A7Rj.css | GET http://127.0.0.1:53990/assets/index-Be5fU5uK.js | GET http://127.0.0.1:53990/assets/index-DCG1A7Rj.css
+PASS 应用请求无 4xx / 5xx
+PASS 无网络层失败请求
+PASS 无控制台错误
+SUMMARY gateway-baseline: 5/9 passed

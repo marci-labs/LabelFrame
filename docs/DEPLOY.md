@@ -181,7 +181,7 @@ curl -fsSL https://raw.githubusercontent.com/marci-labs/LabelFrame/master/script
 注意（信任与网络边界）：
 
 - **服务端 API 无鉴权**（局域网信任模型）：并入多服务网络后，该网络内所有容器都能访问其 API——仅接入受信任网络；需要对外时请前置带鉴权的反向代理。
-- 反向代理：**不支持路径前缀形态**（如 `https://host/labelframe/`）——用独立子域名或独立端口转发 `:53961`。
+- 反向代理：支持子路径形态（如 `https://host/labelframe/`），前提是网关**剥离前缀后转发、不改写响应体**——配方与边界见「服务端管理界面」一节的「反向代理与子路径部署」；也可以用独立子域名或独立端口转发 `:53961`。
 - 数据库为 SQLite：`./labelframe` 请落在本地文件系统，勿挂 NFS / 网络卷（文件锁不可靠）。
 - ghcr.io 拉取不畅：`image` 覆盖为可达镜像源；完全离线环境改用离线部署包（下一节）。
 
@@ -332,6 +332,29 @@ Windows/Linux 可在停机后的原数据路径维护，须具备目录写权限
 - Linux / Docker：`/var/lib/labelframe/server/plugins/web-ui`（compose 默认挂载 `./plugins/web-ui`）
 
 打包脚本：`scripts/package-server-webui.ps1`。管理界面与客户端界面是同一前端的两种构建（工作台 / 设计器 / 在线设备 / 作业历史 / 下载中心 / 插件管理），无打印机相关内容。
+
+### 反向代理与子路径部署
+
+服务端可以挂在反向代理后面以子路径对外（如 `https://host/labelframe/`）。约定是**网关剥离前缀后转发，服务端保持根路径**：管理界面按页面所在的路径发请求（接口、连接状态灯探测、客户端 / PDA / 插件安装包的下载链接与下载二维码），网关不需要、也**不要改写返回给浏览器的内容**——把前缀写进前端代码的规则（如 nginx `sub_filter`）必须移除，否则会与管理界面自带的路径前缀叠加成双前缀，页面无法使用。
+
+nginx 示例。`proxy_pass` 末尾带斜杠即剥离 `location` 的前缀；第一条 `location` 处理不带尾斜杠的入口（页面以相对路径引用资源，入口必须是目录形态 `/labelframe/`）：
+
+```nginx
+location = /labelframe { return 301 /labelframe/; }
+location /labelframe/ {
+    proxy_pass http://127.0.0.1:53961/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+```
+
+其他网关同理：Traefik 配 `StripPrefix` 中间件，YARP 配 `PathRemovePrefix` 转换。**不剥离前缀、原样转发路径的网关形态暂不支持**——服务端会收到 `/labelframe/api/...` 并返回 404。nginx 跑在容器端口映射后面时（容器监听 80、宿主映射到别的端口），跳转要加 `absolute_redirect off;` 用相对地址，否则 `Location` 会丢掉宿主侧端口。
+
+配套设置：
+
+- `LABELFRAME_SERVER_TRUSTED_PROXIES`：经代理连入的打印客户端 / PDA 按真实 IP 登记（docker 部署通常填 `172.16.0.0/12`），取值与边界见 `docs/design/server.md`。
+- `LABELFRAME_SERVER_PUBLIC_BASE_URL`：下载中心的连接地址与文件下载二维码改用这个「设备实际可达」的基地址。页面经网关子路径访问、而设备直连服务端端口时必须配置（如 `http://192.168.1.10:53961`），否则二维码编码的是网关地址。
+- **带鉴权网关的边界**：页面与下载可以放在网关鉴权之后；但打印客户端 / PDA 无法向网关登录，设备的连接与 PDA 扫码下载仍需网关按来源放行服务端的设备接口，或让设备直连服务端端口。
 
 ## 8. 分发通道
 

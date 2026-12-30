@@ -1,0 +1,14 @@
+PASS 页面挂载（#root 有内容） — nodes=95
+PASS 页面标题为 LabelFrame — LabelFrame 标签打印
+PASS 连接状态灯在线
+PASS 下载中心列出客户端安装包
+PASS 下载二维码 = origin + 部署前缀 + 下载路径 — http://127.0.0.1:53981/api/client-packages/LabelFrame-Client-0.0.0-e2e.msi
+PASS 「下载」按钮 href — /api/client-packages/LabelFrame-Client-0.0.0-e2e.msi
+PASS 点「下载」得到完整文件 — suggested=LabelFrame-Client-0.0.0-e2e.msi size=26214400
+PASS 页内切页后 pathname 不变 — http://127.0.0.1:53981/#/packages
+PASS 刷新后页面可用
+PASS 没有请求漏到站点根（/labelframe/ 之外）
+PASS 应用请求无 4xx / 5xx
+PASS 无网络层失败请求
+PASS 无控制台错误
+SUMMARY root-server: 13/13 passed
