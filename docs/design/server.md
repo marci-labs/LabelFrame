@@ -94,13 +94,15 @@ Android 受控发布由 `AndroidUpdatesService` 与 `Api/AndroidUpdatesApi` 提�
 | `POST/GET /api/jobs`、`GET /api/jobs/{jobId}` | 提交（幂等 / targetIp / callbackUrl）与集中查询（deviceId 过滤） |
 | `GET /api/devices/{id}/jobs/notify` / `jobs/pending` | 长轮询通知（心跳保活）/ 领取（含载荷） |
 | `POST /api/devices/{id}/jobs/{jobId}/result` / `progress` | 终态回报 / 进度增量（错误语义一致：404 / 403 / 409 / 400） |
-| `GET/POST/GET/DELETE /api/client-packages`、`/api/pda-packages`、`/api/plugin-packages` | 三类包列表 / 上传 / 下载 / 删除（文件名路径穿越防护；APK 下载 MIME 专用；插件包上传先校验后落盘） |
+| `GET/POST/GET,HEAD/DELETE /api/client-packages`、`/api/pda-packages`、`/api/plugin-packages` | 三类包列表 / 上传 / 下载（GET；HEAD 同响应头、无响应体，供下载器探测）/ 删除（文件名路径穿越防护；APK 下载 MIME 专用；插件包上传先校验后落盘）；列表项 `url` 为**相对 API 根**的路径，消费方以自身配置的基地址拼接 |
 | `GET /healthz`、`/api/server/info`、`/api/server/ipv4-candidates` | 健康检查 / 版本与 UI 探测（含 `publicBaseUrl` 对外基地址通告，null＝未配置；`trustedProxies` 受信代理配置回显）/ 本机 IPv4 候选（下载中心连接信息卡） |
 | 共享端点（LabelFrame.Api 装配） | `/api/templates*`、`/api/print/render*`、`/api/import/*`、`/api/logs*` |
 
 错误体系：`LF_SRV_001~013`（新增码须同步 `web/src/i18n/locales/*/errorCodes.json`，覆盖断言测试挡漏译）；错误消息模板化，`params` 随异常透传 `ErrorView` 供展示端按码表插值（决策 #166）。
 
 **对外基地址通告**（`LABELFRAME_SERVER_PUBLIC_BASE_URL`，决策 #202）：部署侧向 Server 声明「设备实际可达」的对外基地址，经 `/api/server/info` 的 `publicBaseUrl` 字段下发（null＝未配置；兼容新增字段，旧前端无感）。值须为 http(s) 绝对 URL：尾斜杠归一去除；非法值（相对地址 / 非 http(s) scheme）启动时告警并忽略、按未配置处理。典型场景两类：反向代理子路径部署（如 nginx `location /labelframe/` → 容器 53961、对外 80 端口——前端按页面地址推导会丢对外端口与子路径）；容器 / 端口映射部署（`ipv4-candidates` 只能枚举容器内网 IP，对外不可达）。前端消费口径（存在即优先展示并隐藏候选切换；未配置时按 `location.pathname` 推导部署前缀兜底）见 [web-frontend.md](web-frontend.md) §3.6。
+
+**反向代理子路径部署**（决策 #249）：Server 对路径前缀无感——子路径由网关剥离后转发（如 nginx `location /labelframe/ { proxy_pass http://<服务端>:53961/; }`，`proxy_pass` 末尾带斜杠即剥离），服务端路由保持根路径；网关只做路由，**不得改写响应体**（把前缀写进前端代码的做法会让页面自拼的基路径叠加成双前缀）。入口须为目录形态 `/labelframe/`（相对资源路径依赖），`/labelframe` → `/labelframe/` 的跳转由网关配置。保留前缀转发的网关形态（Traefik `PathPrefix` 不加 `StripPrefix`、YARP、IIS ARR 等）不在支持范围，服务端路径基方向见 [DESIGN.md 未决问题](../DESIGN.md#7-风险与未决问题)。部署配方见 [DEPLOY.md](../DEPLOY.md)。
 
 **受信代理与设备真实 IP**（`LABELFRAME_SERVER_TRUSTED_PROXIES`，决策 #203）：部署侧向 Server 声明「哪些对端是可信反向代理」，供请求管道从转发头还原设备真实 IP。背景：设备登记的来源 IP 此前直取 TCP 对端（决策 #61）——经反代连入的客户端全部被登记为代理 IP，上游按 IP 定位设备（`GET /api/devices/by-ip`、`POST /api/jobs` 的 `targetIp`）反代下 404 或多设备挤占同一地址，by-ip / targetIp 集成依赖此开关恢复可用。机制：启用后经 ASP.NET Core `ForwardedHeadersMiddleware` 单点改写，从 `X-Forwarded-For` 右起取首个非受信跳作为设备真实 IP——注册 / 心跳 / 领取自动生效，`lastIp` 随心跳自愈（已登记的代理 IP 在设备下一次心跳即被真实 IP 覆盖，客户端零改动、无需重连）。取值：逗号分隔 IP / CIDR 列表；`*`＝信任全部对端；未设置＝关闭（行为与现状一致）——配置是转发头信任的唯一来源。运维口径：docker 部署标准配方 `172.16.0.0/12`（覆盖默认 docker 地址池、子网漂移免疫）；`*` 仅当服务端口只经代理可达（直连端口封闭、代理必经）时安全，直连端口开放时用网段白名单（决策 #79 局域网信任模型下，伪造头的冒充面由白名单与端口可达面共同收敛）；不受信对端携带转发头时不采信并输出告警日志（自诊断「疑似漏配受信代理」的最直接线索）。当前配置经 `/api/server/info` 的 `trustedProxies` 字段回显。
 
@@ -137,6 +139,7 @@ Android 受控发布由 `AndroidUpdatesService` 与 `Api/AndroidUpdatesApi` 提�
 | 下载中心连接信息卡（ipv4-candidates） | #169 |
 | 对外可达基地址通告（LABELFRAME_SERVER_PUBLIC_BASE_URL） | #202 |
 | 受信代理与设备真实 IP（LABELFRAME_SERVER_TRUSTED_PROXIES） | #203 |
+| 反向代理子路径部署约定（网关剥离前缀、Server 对前缀无感）与下载端点 HEAD | #249 |
 | 测试体系（同装配集成测试、TimeProvider、Perf/Soak Trait、SQLite provider 竞态与测试串行） | #82 / #83 / #66 / #85 |
 
 ## 客户端更新发布

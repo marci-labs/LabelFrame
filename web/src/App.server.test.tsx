@@ -78,6 +78,8 @@ vi.mock('./lib/api/client', () => ({
   probeHealthz: mocks.probeHealthz,
   clientPackageDownloadUrl: (fileName: string) => `/api/client-packages/${encodeURIComponent(fileName)}`,
   pdaPackageDownloadUrl: (fileName: string) => `/api/pda-packages/${encodeURIComponent(fileName)}`,
+  clientPackageDownloadPath: (fileName: string) => `/api/client-packages/${encodeURIComponent(fileName)}`,
+  pdaPackageDownloadPath: (fileName: string) => `/api/pda-packages/${encodeURIComponent(fileName)}`,
   pluginPackageDownloadUrl: (fileName: string) => `/api/plugin-packages/${encodeURIComponent(fileName)}`,
 }))
 
@@ -140,6 +142,16 @@ describe('server 构建：状态栏（服务端地址 + UI 模式，无打印机
     expect(await screen.findByText(`${window.location.origin} · 服务端管理界面`)).toBeTruthy()
     // 无本机 IP 显示（server 构建不读 /api/host/config）
     expect(screen.queryByText(/本机 IP：/)).toBeNull()
+  })
+
+  it('反向代理子路径部署：显示 页面 origin + 部署前缀 · 服务端管理界面', async () => {
+    window.history.pushState({}, '', '/labelframe/')
+    try {
+      render(<App />)
+      expect(await screen.findByText(`${window.location.origin}/labelframe · 服务端管理界面`)).toBeTruthy()
+    } finally {
+      window.history.pushState({}, '', '/')
+    }
   })
 })
 

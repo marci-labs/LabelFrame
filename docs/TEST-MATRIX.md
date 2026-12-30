@@ -38,6 +38,7 @@
 | P1 | 模板预览与打印同源 | Skia renderer | 模板 preview DPI 回归 | Release E2E 预览 PNG 解码 | 自动门禁完整 |
 | P1 | Web 设计器元素属性、图层、快捷键、历史、吸附 | web design 单元 + PropsPanel / SidePanel | 模板 API | 浏览器实际新建 / 保存 / 重开 / 打印 | 组件充分；浏览器为大版本冒烟 |
 | P1 | 前端 client / server 双模式导航与权限边界 | App 双模式组件测试 | 两宿主端点装配 | Server UI 与 Windows Client 分别冒烟 | 自动 + 浏览器抽查 |
+| P1 | 反向代理子路径部署（网关剥离前缀）：API 基路径 / 连接状态灯 / 下载链接 / 状态栏随页面部署前缀，下载二维码通告优先、否则 origin + 部署前缀，产物相对资源路径；三类包下载端点 HEAD 同响应头无响应体 | `connection.test`（前缀推导含 `index.html` 入口容错、二维码地址基）/ `client.test`（server 构建基路径与下载 URL）/ `DownloadCenter.test`（子路径与通告两种二维码口径） | `PackageDownloadHeadTests`（三类端点 HEAD 200 / 404、GET 回归锚点） | 容器化 nginx 剥前缀转发、不改写响应体 + 浏览器冒烟，见 [evidence/518](evidence/518/README.md)；现场经真实网关的验证随下一发行版 | 自动 + 本地浏览器冒烟；现场验证待验收 [#518](https://github.com/marci-labs/LabelFrame/issues/518) |
 | P1 | 测试数据表单、调试出图、单张 / 批量提交 | DataPrint 双模式组件测试 | jobs / render-image(s) | Compose 浏览器定向打印 | 自动 + 浏览器主链 |
 | P1 | Excel 模板生成、导入解析 | Core Excel + web mapping | 真实 xlsx 生成→上传回读 | 浏览器下载后续填 A3:A5，命名区域仍止于 A2，导入完整识别 4 行 | 自动门禁完整；续填欠账已关闭 |
 | P1 | DataPrint 会话草稿与切页恢复 | AppContext / draft / DataPrint 组件 | 不适用 | 浏览器按需抽查 | 组件门禁完整 |

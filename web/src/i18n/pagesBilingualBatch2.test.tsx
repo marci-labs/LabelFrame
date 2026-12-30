@@ -52,6 +52,8 @@ vi.mock('../lib/api/client', () => ({
   setServerBaseUrl: vi.fn(),
   clientPackageDownloadUrl: (name: string) => `/api/client-packages/${name}`,
   pdaPackageDownloadUrl: (name: string) => `/api/pda-packages/${name}`,
+  clientPackageDownloadPath: (name: string) => `/api/client-packages/${name}`,
+  pdaPackageDownloadPath: (name: string) => `/api/pda-packages/${name}`,
 }))
 vi.mock('../lib/uiMode', () => ({ UI_MODE: 'client', isServerUi: false }))
 // 画布桩：react-konva 重组件（jsdom 无 2d context），本文件只验文案不测画布交互（Designer.test 同口径）

@@ -1,0 +1,5 @@
+PASS 页面挂载（#root 有内容） — nodes=92
+PASS 资源请求（JS / CSS）已发出 — 2 个
+PASS 资源无 4xx / 5xx
+PASS 资源无网络层失败
+SUMMARY root-client: 4/4 passed

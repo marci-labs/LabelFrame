@@ -34,7 +34,8 @@ app.MapPost("/api/client-packages", async (IFormFile file, ClientPackagesService
     // 其余异常（磁盘满 / IO 故障等）交给全局异常处理器 → 500，不再误报 400 或透出内部信息
 }).DisableAntiforgery();
 
-app.MapGet("/api/client-packages/{fileName}", (string fileName, ClientPackagesService svc) =>
+// 下载端点同时接受 HEAD：与 GET 同响应头、无响应体（下载器以 HEAD 探测大小 / 存在性，不能落到 404）
+app.MapMethods("/api/client-packages/{fileName}", new[] { HttpMethods.Get, HttpMethods.Head }, (string fileName, ClientPackagesService svc) =>
 {
     var path = svc.GetDownloadPath(fileName);
     if (path is null)
@@ -79,7 +80,7 @@ app.MapPost("/api/pda-packages", async (IFormFile file, PdaPackagesService svc, 
     // 其余异常（磁盘满 / IO 故障等）交给全局异常处理器 → 500，不再误报 400 或透出内部信息
 }).DisableAntiforgery();
 
-app.MapGet("/api/pda-packages/{fileName}", (string fileName, PdaPackagesService svc) =>
+app.MapMethods("/api/pda-packages/{fileName}", new[] { HttpMethods.Get, HttpMethods.Head }, (string fileName, PdaPackagesService svc) =>
 {
     var path = svc.GetDownloadPath(fileName);
     if (path is null)
@@ -137,7 +138,7 @@ app.MapPost("/api/plugin-packages", async (IFormFile file, PluginPackagesService
     // 其余异常（磁盘满 / IO 故障等）交给全局异常处理器 → 500，不再误报 400 或透出内部信息
 }).DisableAntiforgery();
 
-app.MapGet("/api/plugin-packages/{fileName}", (string fileName, PluginPackagesService svc) =>
+app.MapMethods("/api/plugin-packages/{fileName}", new[] { HttpMethods.Get, HttpMethods.Head }, (string fileName, PluginPackagesService svc) =>
 {
     var path = svc.GetDownloadPath(fileName);
     if (path is null)

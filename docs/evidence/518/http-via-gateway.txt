@@ -1,0 +1,34 @@
+## GET /labelframe（无尾斜杠）
+HTTP/1.1 301 Moved Permanently
+Location: /labelframe/
+
+## GET /labelframe/ 页面的资源引用
+href="favicon.svg"
+href="favicon.ico"
+href="apple-touch-icon.png"
+src="./assets/index-CjFkd5K4.js"
+href="./assets/index-DCG1A7Rj.css"
+
+## HEAD /labelframe/api/client-packages/<file>（经网关）
+HTTP/1.1 200 OK
+Content-Type: application/octet-stream
+Content-Length: 26214400
+Content-Disposition: attachment; filename=LabelFrame-Client-0.0.0-e2e.msi; filename*=UTF-8''LabelFrame-Client-0.0.0-e2e.msi
+
+## GET /labelframe/healthz（经网关）
+{"service":"LabelFrame.Server","status":"ok"}
+
+## GET /labelframe/api/server/info（经网关）
+{"listenUrl":"http://127.0.0.1:53981","publicBaseUrl":null,"trustedProxies":null,"uiEnabled":true,"version":"1.6.3"}
+
+## 漏到站点根的请求拿到什么：GET /api/client-packages
+<!doctype html><html><head><title>entry-site</title></head><body>entry-site-index</body></html>
+## 漏到站点根的请求拿到什么：GET /assets/index-CjFkd5K4.js
+HTTP/1.1 200 OK
+Server: nginx/1.28.3
+Date: Wed, 30 Dec 2026 04:18:13 GMT
+Content-Type: application/javascript
+Content-Length: 95
+Connection: keep-alive
+
+<!doctype html><html><head><title>entry-site</title></head><body>entry-site-index</body></html>

@@ -117,7 +117,7 @@
 - `ServerUrlStore`（`%ProgramData%\LabelFrame\Client\settings.json` 的 `serverUrl`）与 WinHost `HostConfigStore` 同一事实源；`ServerUrlInput.LocalServerDefault`（`http://127.0.0.1:53961`）与 Server `ServerOptions.DefaultListenUrl` 一致；
 - `LocalInstallProbe` 的两个 UpgradeCode 常量与 `packaging/main-server.wxs` / `packaging/main.wxs` 事实对应。
 
-**依赖**：`System.Text.Json 10.0.12`（共享库）；BA 另引 `WixToolset.BootstrapperApplicationApi 7.0.0` + `System.Net.Http` / `System.ServiceProcess`（net48 显式引用）；net48 腿显式引用 WinForms / System.Drawing / System.IO.Compression（SDK 默认引用集不含）。P/Invoke：`msi.dll`（MsiEnumRelatedProducts / MsiGetProductInfo）、`wintrust.dll`（WinVerifyTrust + WTHelper 链）、`user32.dll`（前台 / 置前 / 闪烁七调用点）。`InstalledPrinters` 用 `System.Drawing.Printing`（PrinterSettings 实际位于 Windows Desktop / WinForms——net10 腿因此 `UseWindowsForms=true`）。
+**依赖**：`System.Text.Json 10.0.16`（共享库）；BA 另引 `WixToolset.BootstrapperApplicationApi 7.0.0` + `System.Net.Http` / `System.ServiceProcess`（net48 显式引用）；net48 腿显式引用 WinForms / System.Drawing / System.IO.Compression（SDK 默认引用集不含）。P/Invoke：`msi.dll`（MsiEnumRelatedProducts / MsiGetProductInfo）、`wintrust.dll`（WinVerifyTrust + WTHelper 链）、`user32.dll`（前台 / 置前 / 闪烁七调用点）。`InstalledPrinters` 用 `System.Drawing.Printing`（PrinterSettings 实际位于 Windows Desktop / WinForms——net10 腿因此 `UseWindowsForms=true`）。
 
 ## 5. 设计取舍（决策索引）
 

@@ -33,13 +33,28 @@ export function joinAddress(protocol: string, ip: string, port: string, basePath
 
 /**
  * 部署子路径前缀推导：'/' → ''；'/labelframe/' → '/labelframe'（去尾部多余斜杠）；
- * 空串 / 非 '/' 开头等异常输入 → ''。hash 路由下 window.location.pathname 即部署前缀。
+ * 空串 / 非 '/' 开头等异常输入 → ''。hash 路由下 window.location.pathname 即部署前缀；
+ * 结尾 index.html 形态的入口与目录形态等价（静态页与资源同目录）。
  */
 export function deriveBasePath(pathname: string): string {
   if (typeof pathname !== 'string' || !pathname.startsWith('/')) return ''
-  let p = pathname
+  let p = pathname.replace(/\/index\.html$/i, '/')
   while (p.length > 1 && p.endsWith('/')) p = p.slice(0, -1)
   return p.length <= 1 ? '' : p
+}
+
+/** 当前页面的部署子路径前缀（取 location.pathname；非浏览器环境回退空串）。 */
+export function currentPageBasePath(): string {
+  return typeof window !== 'undefined' && window.location ? deriveBasePath(window.location.pathname) : ''
+}
+
+/**
+ * 下载二维码的地址基：通告基地址非空时直接采用（设备实际可达），否则为页面 origin + 部署前缀；
+ * 调用方再拼相对 API 根的下载路径。
+ */
+export function packageQrBase(publicBaseUrl: string | null | undefined, origin: string, basePath = ''): string {
+  const announced = typeof publicBaseUrl === 'string' ? publicBaseUrl.trim().replace(/\/+$/, '') : ''
+  return announced || `${origin}${basePath}`
 }
 
 /**

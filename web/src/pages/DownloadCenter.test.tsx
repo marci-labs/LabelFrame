@@ -28,10 +28,15 @@ const mocks = vi.hoisted(() => ({
   copyText: vi.fn(),
 }))
 
-vi.mock('../lib/api/client', () => ({
+// 下载地址 / 下载路径函数用真实实现（server 构建分支：按页面部署前缀拼接 href），只替换 serverApi
+vi.mock('../lib/uiMode', () => ({
+  UI_MODE: 'server',
+  isServerUi: true,
+}))
+
+vi.mock('../lib/api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/api/client')>()),
   serverApi: mocks.server,
-  clientPackageDownloadUrl: (fileName: string) => `/api/client-packages/${encodeURIComponent(fileName)}`,
-  pdaPackageDownloadUrl: (fileName: string) => `/api/pda-packages/${encodeURIComponent(fileName)}`,
 }))
 
 vi.mock('../lib/clipboard', () => ({
@@ -396,6 +401,71 @@ describe('下载中心页 · 连接信息卡：通告地址优先与部署子路
     await screen.findByText('服务端信息')
     await waitFor(() => expect(screen.getByText(`http://10.20.30.40:${window.location.port}`)).toBeTruthy())
     expect(screen.queryByText(new RegExp(`http://10\\.20\\.30\\.40:${window.location.port}/.+`))).toBeNull()
+  })
+})
+
+describe('下载中心页 · 文件下载链接与二维码：部署前缀与通告口径', () => {
+  afterEach(() => {
+    // 子路径用例改写了 pathname，还原根路径形态供同文件后续用例
+    window.history.pushState({}, '', '/')
+  })
+
+  it('子路径部署 + 无通告：下载 href 与二维码均带部署前缀（二维码 = origin + 部署前缀 + 下载路径）', async () => {
+    window.history.pushState({}, '', '/labelframe/')
+    render(<DownloadCenterRouteHarness />)
+    await screen.findByText('LabelFrame.Client-0.18.0.msi')
+    const origin = window.location.origin
+
+    const clientQr = screen.getByTitle(`${origin}/labelframe/api/client-packages/LabelFrame.Client-0.18.0.msi`)
+    expect(clientQr.tagName).toBe('IMG')
+    expect(clientQr.getAttribute('src')).toMatch(/^data:image\/gif;base64,/)
+    expect(screen.getByTitle(`${origin}/labelframe/api/pda-packages/LabelFrame-AndroidHost-0.26.0.apk`).tagName).toBe('IMG')
+
+    // 「下载」按钮 href 按 API 基路径拼接（当前浏览器直达）
+    expect(screen.getByTitle('下载 LabelFrame.Client-0.18.0.msi').getAttribute('href')).toBe(
+      '/labelframe/api/client-packages/LabelFrame.Client-0.18.0.msi',
+    )
+    expect(screen.getByTitle('下载 LabelFrame-AndroidHost-0.26.0.apk').getAttribute('href')).toBe(
+      '/labelframe/api/pda-packages/LabelFrame-AndroidHost-0.26.0.apk',
+    )
+
+    // 管理列表的二维码同口径
+    gotoManageTab('Windows 客户端更新')
+    expect(await screen.findByTitle(`${origin}/labelframe/api/client-packages/LabelFrame.Client-linux.zip`)).toBeTruthy()
+    expect(screen.getByTitle('下载 LabelFrame.Client-linux.zip').getAttribute('href')).toBe(
+      '/labelframe/api/client-packages/LabelFrame.Client-linux.zip',
+    )
+  })
+
+  it('通告 publicBaseUrl：二维码 = 通告值 + 下载相对路径（不带页面部署前缀）；下载 href 仍按页面基路径', async () => {
+    mocks.server.getServerInfo.mockResolvedValue({ ...SERVER_INFO_NO_ANNOUNCE, publicBaseUrl: 'http://192.168.1.9:53961' })
+    window.history.pushState({}, '', '/labelframe/')
+    render(<DownloadCenterRouteHarness />)
+
+    expect(await screen.findByTitle('http://192.168.1.9:53961/api/client-packages/LabelFrame.Client-0.18.0.msi')).toBeTruthy()
+    expect(screen.getByTitle('http://192.168.1.9:53961/api/pda-packages/LabelFrame-AndroidHost-0.26.0.apk')).toBeTruthy()
+    // 通告到达后不再有按页面路径拼出的下载二维码
+    expect(screen.queryByTitle(`${window.location.origin}/labelframe/api/client-packages/LabelFrame.Client-0.18.0.msi`)).toBeNull()
+    // 「下载」按钮给当前浏览器用：仍为页面基路径
+    expect(screen.getByTitle('下载 LabelFrame.Client-0.18.0.msi').getAttribute('href')).toBe(
+      '/labelframe/api/client-packages/LabelFrame.Client-0.18.0.msi',
+    )
+  })
+
+  it('通告值自带对外子路径：原样作为地址基', async () => {
+    mocks.server.getServerInfo.mockResolvedValue({ ...SERVER_INFO_NO_ANNOUNCE, publicBaseUrl: 'https://print.example.com/gw' })
+    render(<DownloadCenterRouteHarness />)
+    expect(await screen.findByTitle('https://print.example.com/gw/api/client-packages/LabelFrame.Client-0.18.0.msi')).toBeTruthy()
+    expect(screen.getByTitle('https://print.example.com/gw/api/pda-packages/LabelFrame-AndroidHost-0.26.0.apk')).toBeTruthy()
+  })
+
+  it('index.html 形态入口：部署前缀推导与目录形态一致', async () => {
+    window.history.pushState({}, '', '/labelframe/index.html')
+    render(<DownloadCenterRouteHarness />)
+    expect(await screen.findByTitle(`${window.location.origin}/labelframe/api/client-packages/LabelFrame.Client-0.18.0.msi`)).toBeTruthy()
+    expect(screen.getByTitle('下载 LabelFrame.Client-0.18.0.msi').getAttribute('href')).toBe(
+      '/labelframe/api/client-packages/LabelFrame.Client-0.18.0.msi',
+    )
   })
 })
 

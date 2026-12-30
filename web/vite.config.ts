@@ -9,6 +9,9 @@ const proxyTarget = uiMode === 'server' ? 'http://127.0.0.1:53961' : 'http://127
 
 export default defineConfig({
   plugins: [react()],
+  // 相对资源基：产物以 ./assets/ 引用资源，管理界面可经反向代理子路径下发（入口须为目录形态）；
+  // hash 路由下页内切换不改 pathname，相对基稳定；dev 服务仍挂根路径。
+  base: './',
   server: {
     port: 5173,
     proxy: {

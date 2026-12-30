@@ -15,6 +15,7 @@ import { HELP_LINK_ELEMENTS } from './lib/help'
 import { formatHash, parseHash, useHashRoute } from './lib/router'
 import { CLIENT_TABS, SERVER_TABS } from './lib/tabs'
 import { isServerUi } from './lib/uiMode'
+import { currentPageBasePath } from './lib/connection'
 import { Workbench } from './pages/Workbench'
 import { Designer } from './pages/Designer'
 import { DataPrint } from './pages/DataPrint'
@@ -34,6 +35,11 @@ const ROUTE_ALLOWED: readonly TabId[] = (isServerUi ? SERVER_TABS : CLIENT_TABS)
 function truncateIps(ips: string[], max = 28): string {
   const s = ips.join(', ')
   return s.length > max ? s.slice(0, max) + '…' : s
+}
+
+/** Server UI 状态栏的服务端地址：页面 origin + 部署前缀（反向代理子路径部署时前缀非空）。 */
+function serverAdminAddress(): string {
+  return window.location.origin + currentPageBasePath()
 }
 
 function Shell() {
@@ -224,9 +230,9 @@ function Shell() {
         <span className={'msg' + (app.statusLevel ? ' ' + app.statusLevel : '')}>{app.statusMsg}</span>
         <span className="meta">
           {isServerUi ? (
-            // Server UI 状态栏显示服务端地址（页面 origin）与 UI 模式
-            <span className="mono" title={window.location.origin}>
-              {t('statusbar.serverAdminOrigin', { origin: window.location.origin })}
+            // Server UI 状态栏显示服务端地址（页面 origin + 部署前缀）与 UI 模式
+            <span className="mono" title={serverAdminAddress()}>
+              {t('statusbar.serverAdminOrigin', { origin: serverAdminAddress() })}
             </span>
           ) : (
             <>

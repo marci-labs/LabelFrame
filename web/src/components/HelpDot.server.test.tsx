@@ -86,6 +86,8 @@ vi.mock('../lib/api/client', () => ({
   probeHealthz: mocks.probeHealthz,
   clientPackageDownloadUrl: (fileName: string) => `/api/client-packages/${encodeURIComponent(fileName)}`,
   pdaPackageDownloadUrl: (fileName: string) => `/api/pda-packages/${encodeURIComponent(fileName)}`,
+  clientPackageDownloadPath: (fileName: string) => `/api/client-packages/${encodeURIComponent(fileName)}`,
+  pdaPackageDownloadPath: (fileName: string) => `/api/pda-packages/${encodeURIComponent(fileName)}`,
   pluginPackageDownloadUrl: (fileName: string) => `/api/plugin-packages/${encodeURIComponent(fileName)}`,
 }))
 

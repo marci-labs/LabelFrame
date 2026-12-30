@@ -1,0 +1,50 @@
+本地检查结果摘录（取证日期 2026-12-30；本机 Windows 10，.NET SDK 10.0.405，pnpm）
+
+## web：pnpm lint
+Found 51 warnings and 0 errors.
+（与 DESIGN.md 记录的存量 51 条一致，无新增）
+
+## web：pnpm test（client 模式）
+ Test Files  65 passed (65)
+      Tests  787 passed (787)
+   Duration  15.67s (environment 41%, tests 41%, import 14%, transform 3%)
+
+## web：pnpm test（VITE_UI_MODE=server）
+ Test Files  65 passed (65)
+      Tests  787 passed (787)
+   Duration  15.74s (environment 43%, tests 40%, import 13%, transform 2%, setup 1%)
+
+## web：pnpm build / pnpm build:server —— 两份 index.html 的资源引用
+dist/href="favicon.svg"
+dist/href="favicon.ico"
+dist/href="apple-touch-icon.png"
+dist/src="./assets/index-CWB0YiFY.js"
+dist/href="./assets/index-DCG1A7Rj.css"
+dist-server/href="favicon.svg"
+dist-server/href="favicon.ico"
+dist-server/href="apple-touch-icon.png"
+dist-server/src="./assets/index-CjFkd5K4.js"
+dist-server/href="./assets/index-DCG1A7Rj.css"
+
+## dotnet：LabelFrame.Server.Tests（含新增 PackageDownloadHeadTests）
+已通过! - 失败:     0，通过:    11，已跳过:     0，总计:    11，持续时间: 5 s - LabelFrame.Server.Tests.dll (net10.0)
+
+## dotnet：全解决方案构建与全量测试（排除 Perf/Soak）——最终状态
+dotnet build LabelFrame.slnx：0 警告 0 错误。
+dotnet test LabelFrame.slnx --no-build（同一批二进制）：
+已通过! - 失败: 0，通过: 3，已跳过: 0，总计: 3 - LabelFrame.ClientHost.Tests.dll
+已通过! - 失败: 0，通过: 282，已跳过: 0，总计: 282 - LabelFrame.Bootstrapper.Tests.dll
+已通过! - 失败: 0，通过: 133，已跳过: 0，总计: 133 - LabelFrame.AndroidHost.Tests.dll
+已通过! - 失败: 0，通过: 36，已跳过: 0，总计: 36 - LabelFrame.Api.Tests.dll
+已通过! - 失败: 0，通过: 232，已跳过: 1，总计: 233 - LabelFrame.Server.Tests.dll
+已通过! - 失败: 0，通过: 329，已跳过: 0，总计: 329 - LabelFrame.Core.Tests.dll
+已通过! - 失败: 0，通过: 616，已跳过: 0，总计: 616 - LabelFrame.WinHost.Tests.dll
+合计 1631 通过、1 跳过、0 失败。
+
+## 过程记录（与本迭代改动无关，如实记录）
+1) master 基线上 dotnet restore 被 NU1903 阻断：LabelFrame.Bootstrapper 固定引用的 System.Text.Json 10.0.12 命中两条高危公告
+   （CVE-2026-128145、CVE-2026-136570，修复版本 10.0.16）；master 最近一次 CI 为 2026-12-04，早于公告。本 PR 以独立提交
+   把该引用升至 10.0.16（CHANGELOG「安全修复」），上面的最终结果即包含该提交后的状态。
+2) LabelFrame.WinHost.Tests.UpdateSupervisorTests.Relauncher_waits_exact_parent_exit_and_keeps_original_user 曾在本机 5 次运行超时
+   （System.TimeoutException: 监督进程没有输出验证结果，40 s），均发生在本会话并行执行端到端验证（沙箱服务端、nginx 容器、
+   无头 Edge）期间；环境空闲后的最终全量运行通过（616 / 616）。该用例经 PowerShell 拉起更新监督进程，对负载敏感。
