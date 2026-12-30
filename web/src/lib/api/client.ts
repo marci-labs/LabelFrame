@@ -30,6 +30,7 @@ import type {
 } from './types'
 import { ApiError, DEFAULT_LOCAL_BASE_URL } from './types'
 import { getBaseUrl } from '../settings'
+import { currentPageBasePath } from '../connection'
 import { UI_MODE } from '../uiMode'
 import { resolveApiErrorMessage } from '../../i18n/errorMessages'
 import i18next from '../../i18n'
@@ -37,9 +38,9 @@ import { beginHostOperation } from '../hostLifecycle'
 
 // ── base 解析 ──
 
-// server 构建下 serverApi base 固定同源相对路径（''，不读 localStorage / 机器级配置）——
-// Server UI 由服务端托管，同源即可访问 API；局域网其他机器访问时避免残留值错连到访问者本机
-// 或客户端 WinHost。client 构建读配置值。
+// server 构建下 serverApi base = 页面部署前缀（不读 localStorage / 机器级配置）——
+// Server UI 由服务端托管，请求相对页面所在路径发出（根路径部署为 ''，反向代理子路径部署为该前缀）；
+// 局域网其他机器访问时避免残留值错连到访问者本机或客户端 WinHost。client 构建读配置值。
 let serverBaseUrl = UI_MODE === 'server' ? '' : getBaseUrl()
 
 /** 更新服务端地址（AppContext 机器级配置加载 / 保存后调用，模块级即时生效；server 构建下不调用）。 */
@@ -48,7 +49,7 @@ export function setServerBaseUrl(url: string): void {
 }
 
 export function getServerBaseUrl(): string {
-  if (UI_MODE === 'server') return ''
+  if (UI_MODE === 'server') return currentPageBasePath()
   return serverBaseUrl
 }
 
@@ -380,17 +381,27 @@ export const serverApi = {
     ),
 }
 
-/** 客户端安装包下载 URL（Server UI 与客户端设置「更新与安装包」共用；server 构建下 base 为空 = 同源相对路径）。 */
+/** 客户端安装包下载路径（相对 API 根；下载链接与二维码拼接共用）。 */
+export function clientPackageDownloadPath(fileName: string): string {
+  return `/api/client-packages/${encodeURIComponent(fileName)}`
+}
+
+/** 客户端安装包下载 URL（Server UI 与客户端设置「更新与安装包」共用；server 构建下 = 页面部署前缀 + 路径）。 */
 export function clientPackageDownloadUrl(fileName: string): string {
-  return `${getServerBaseUrl()}/api/client-packages/${encodeURIComponent(fileName)}`
+  return getServerBaseUrl() + clientPackageDownloadPath(fileName)
 }
 
-/* * PDA（Android 宿主）安装包下载 URL（Server UI「下载中心」页与二维码共用；server 构建下 base 为空 = 同源相对路径）。 */
+/** PDA（Android 宿主）安装包下载路径（相对 API 根；下载链接与二维码拼接共用）。 */
+export function pdaPackageDownloadPath(fileName: string): string {
+  return `/api/pda-packages/${encodeURIComponent(fileName)}`
+}
+
+/** PDA（Android 宿主）安装包下载 URL（Server UI「下载中心」页下载按钮用；server 构建下 = 页面部署前缀 + 路径）。 */
 export function pdaPackageDownloadUrl(fileName: string): string {
-  return `${getServerBaseUrl()}/api/pda-packages/${encodeURIComponent(fileName)}`
+  return getServerBaseUrl() + pdaPackageDownloadPath(fileName)
 }
 
-/* * 插件包下载 URL（Server UI「插件管理」页下载链接；与 clientPackageDownloadUrl 同模式）。 */
+/** 插件包下载 URL（Server UI「插件管理」页下载链接；与 clientPackageDownloadUrl 同模式）。 */
 export function pluginPackageDownloadUrl(fileName: string): string {
   return `${getServerBaseUrl()}/api/plugin-packages/${encodeURIComponent(fileName)}`
 }

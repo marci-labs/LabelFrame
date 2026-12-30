@@ -5,7 +5,9 @@
 // GET /api/server/info 的 publicBaseUrl 非空时直接采用（候选切换整块不渲染）；无通告（未配置 / 旧版服务端 /
 // 请求失败）时按 GET /api/server/ipv4-candidates（私网优先）推导——默认取与 origin 匹配者，localhost /
 // 无匹配回退首个候选（不产生 localhost 废码），并携带 pathname 推导的部署子路径前缀；多网卡可切换，
-// 二维码 / 地址 / 复制同步更新。
+// 二维码 / 地址 / 复制同步更新。文件下载二维码（最新上传卡与管理列表）= 地址基 + 下载相对路径，
+// 地址基与连接地址同口径：通告优先（设备实际可达），否则页面 origin + 部署前缀；「下载」按钮 href
+// 另按 API 基路径拼接（给当前浏览器用）。
 // 管理退居专职 tab：Windows（client-packages）/ Android（pda-packages）上传 / 下载 / 删除（确认 Modal）；
 // 客户端设置页「更新与安装包」仍走 GET /api/client-packages 下载。
 
@@ -16,7 +18,7 @@ import qrcode from 'qrcode-generator'
 // i18n 初始化副作用导入：api client 在测试中被 mock、组件树不传递依赖 i18n/index——
 // 显式引入保证 useTranslation 在任何入口（含单测）下都有已注册的语言包。
 import '../i18n'
-import { clientPackageDownloadUrl, pdaPackageDownloadUrl, serverApi } from '../lib/api/client'
+import { clientPackageDownloadPath, clientPackageDownloadUrl, pdaPackageDownloadPath, pdaPackageDownloadUrl, serverApi } from '../lib/api/client'
 import { ApiError } from '../lib/api/types'
 import type { ClientPackageInfo, PdaPackageInfo } from '../lib/api/types'
 import { Icon } from '../components/Icon'
@@ -24,7 +26,7 @@ import { Modal } from '../components/Modal'
 import { UpdatePublishing } from '../components/UpdatePublishing'
 import { formatSize } from '../lib/download'
 import { copyText } from '../lib/clipboard'
-import { deriveBasePath, joinAddress, pickDisplayAddress } from '../lib/connection'
+import { currentPageBasePath, joinAddress, packageQrBase, pickDisplayAddress } from '../lib/connection'
 
 /** 修改时间：本地时间 MM-dd HH:mm:ss。 */
 function formatTime(iso?: string): string {
@@ -40,7 +42,10 @@ interface PackageRow {
   fileName: string
   sizeBytes: number
   modifiedAt: string
+  /** 「下载」按钮 href（按 API 基路径拼接，给当前浏览器用）。 */
   downloadHref: string
+  /** 下载相对路径（相对 API 根；二维码 = 地址基 + 本路径）。 */
+  downloadPath: string
 }
 
 // ── 页内 tab：#/packages/<sub> 路由 sub 段承载，刷新 / 直链还原 ──
@@ -124,14 +129,14 @@ function SectionHead({
 /** 分区条目表（列：文件名 / 大小 / 修改时间 / 二维码 / 操作）。 */
 function PackageTable({
   rows,
-  qrOrigin,
+  qrBase,
   deleting,
   onRemove,
   updateActions,
 }: {
   rows: PackageRow[]
-  /** 二维码前缀（本页 origin）：二维码内容 = origin + 下载相对路径 = 局域网可访问的完整 URL。 */
-  qrOrigin: string
+  /** 二维码地址基（通告优先，否则页面 origin + 部署前缀）：二维码内容 = 地址基 + 下载相对路径 = 设备可达的完整 URL。 */
+  qrBase: string
   deleting: string | null
   onRemove: (row: PackageRow) => void
   updateActions?: (fileName: string) => ReactNode
@@ -162,7 +167,7 @@ function PackageTable({
               {formatTime(p.modifiedAt)}
             </td>
             <td>
-              <QrCodeImage text={`${qrOrigin}${p.downloadHref}`} alt={t('qrAlt')} />
+              <QrCodeImage text={`${qrBase}${p.downloadPath}`} alt={t('qrAlt')} />
             </td>
             {updateActions && <td>{updateActions(p.fileName)}</td>}
             <td>
@@ -197,14 +202,14 @@ function LatestCard({
   platform,
   loading,
   row,
-  qrOrigin,
+  qrBase,
   manageTabLabel,
   onGoManage,
 }: {
   platform: string
   loading: boolean
   row: PackageRow | null
-  qrOrigin: string
+  qrBase: string
   manageTabLabel: string
   onGoManage: () => void
 }) {
@@ -245,7 +250,7 @@ function LatestCard({
             {formatSize(row.sizeBytes)} · {t('quick.uploadedAt', { time: formatTime(row.modifiedAt) })}
           </div>
           <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <QrCodeImage text={`${qrOrigin}${row.downloadHref}`} size={150} alt={t('qrAlt')} />
+            <QrCodeImage text={`${qrBase}${row.downloadPath}`} size={150} alt={t('qrAlt')} />
           </div>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center', alignItems: 'center' }}>
             <a className="btn primary" href={row.downloadHref} title={t('downloadTitle', { name: row.fileName })}>
@@ -267,11 +272,6 @@ function pageOrigin(): string {
   return typeof window !== 'undefined' ? window.location.origin : ''
 }
 
-/** 当前部署子路径前缀（hash 路由下 pathname 即部署前缀；根部署与非浏览器环境回退空串）。 */
-function pageBasePath(): string {
-  return typeof window !== 'undefined' ? deriveBasePath(window.location.pathname) : ''
-}
-
 /** 候选 IP 按当前 origin 的协议与端口 + 部署前缀拼装完整地址（默认端口时省略端口段）。 */
 function candidateUrl(ip: string, basePath: string): string {
   try {
@@ -283,14 +283,13 @@ function candidateUrl(ip: string, basePath: string): string {
 }
 
 /** 连接信息卡：大二维码居中（内容 = 选中裸地址 URL——PDA 扫码枪键盘直填即得地址）+ 地址文本 + 复制按钮；
- * 地址解析通告优先：GET /api/server/info 的 publicBaseUrl 非空时直接采用（多网卡候选切换整块不渲染）；
+ * 地址解析通告优先：publicBaseUrl（父级经 GET /api/server/info 取得）非空时直接采用（多网卡候选切换整块不渲染）；
  * 无通告时走 GET /api/server/ipv4-candidates（私网优先）推导并携带部署子路径前缀，
  * 默认选择规则见 lib/connection.ts pickDisplayAddress / pickDefaultAddress。
  */
-function ConnectionCard() {
+function ConnectionCard({ publicBaseUrl }: { publicBaseUrl: string | null }) {
   const { t } = useTranslation('downloadCenter')
   const [candidates, setCandidates] = useState<string[] | null>(null)
-  const [publicBaseUrl, setPublicBaseUrl] = useState<string | null>(null)
   const [selected, setSelected] = useState<string>(pageOrigin())
   const [copied, setCopied] = useState(false)
   const [copyFailed, setCopyFailed] = useState(false)
@@ -306,24 +305,12 @@ function ConnectionCard() {
         // 旧版服务端（无该端点）/ 请求失败：候选置空 → 展示回退当前 origin（不阻塞首屏）
         if (!cancelled) setCandidates([])
       })
-    // 与候选并行拉服务端自描述：publicBaseUrl 通告优先于前端推导
-    serverApi
-      .getServerInfo()
-      .then((info) => {
-        if (cancelled) return
-        const announced = typeof info.publicBaseUrl === 'string' ? info.publicBaseUrl.trim() : ''
-        setPublicBaseUrl(announced || null)
-      })
-      .catch(() => {
-        // 旧版服务端（无该字段）/ 请求失败：视为无通告，不影响候选拉取与首屏
-        if (!cancelled) setPublicBaseUrl(null)
-      })
     return () => {
       cancelled = true
     }
   }, [])
 
-  const basePath = pageBasePath()
+  const basePath = currentPageBasePath()
 
   useEffect(() => {
     // 通告与候选都未返回时保持初始 origin（无更优信息不猜测）；任一返回即解析（通告优先在 pickDisplayAddress 内）
@@ -387,9 +374,29 @@ export function DownloadCenter({ sub = '', onSubChange }: { sub?: string; onSubC
   const [notice, setNotice] = useState<string | null>(null)
   const [uploadingClient, setUploadingClient] = useState(false)
   const [uploadingPda, setUploadingPda] = useState(false)
+  // 服务端通告的对外基地址（GET /api/server/info）：连接信息卡地址与文件下载二维码共用的通告口径
+  const [publicBaseUrl, setPublicBaseUrl] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   // 删除确认（自研 Modal，不用原生 confirm）
   const [pendingRemove, setPendingRemove] = useState<{ kind: 'client' | 'pda'; row: PackageRow } | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    serverApi
+      .getServerInfo()
+      .then((info) => {
+        if (cancelled) return
+        const announced = typeof info.publicBaseUrl === 'string' ? info.publicBaseUrl.trim() : ''
+        setPublicBaseUrl(announced || null)
+      })
+      .catch(() => {
+        // 旧版服务端（无该字段）/ 请求失败：视为无通告，不影响候选拉取与首屏
+        if (!cancelled) setPublicBaseUrl(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // 切页内 tab = 写路由 sub 段（quick 为缺省值写空段，保持 URL 干净）；hash 写入与不入栈语义在路由层
   const switchTo = useCallback(
@@ -493,6 +500,7 @@ export function DownloadCenter({ sub = '', onSubChange }: { sub?: string; onSubC
       sizeBytes: p.sizeBytes,
       modifiedAt: p.modifiedAt,
       downloadHref: clientPackageDownloadUrl(p.fileName),
+      downloadPath: clientPackageDownloadPath(p.fileName),
     })) ?? null
   const pdaRows: PackageRow[] | null =
     byNewest(pdaPackages)?.map((p) => ({
@@ -500,10 +508,11 @@ export function DownloadCenter({ sub = '', onSubChange }: { sub?: string; onSubC
       sizeBytes: p.sizeBytes,
       modifiedAt: p.modifiedAt,
       downloadHref: pdaPackageDownloadUrl(p.fileName),
+      downloadPath: pdaPackageDownloadPath(p.fileName),
     })) ?? null
 
-  // 二维码前缀 = 管理员浏览器正在访问的地址（PDA 与服务器同网即可直达）
-  const qrOrigin = pageOrigin()
+  // 二维码地址基 = 通告基地址（设备实际可达）或页面 origin + 部署前缀
+  const qrBase = packageQrBase(publicBaseUrl, pageOrigin(), currentPageBasePath())
 
   return (
     <div className="page">
@@ -542,7 +551,7 @@ export function DownloadCenter({ sub = '', onSubChange }: { sub?: string; onSubC
                 platform={t('quick.windowsName')}
                 loading={clientRows === null}
                 row={clientRows?.[0] ?? null}
-                qrOrigin={qrOrigin}
+                qrBase={qrBase}
                 manageTabLabel={t('tabs.windows')}
                 onGoManage={() => switchTo('windows')}
               />
@@ -550,7 +559,7 @@ export function DownloadCenter({ sub = '', onSubChange }: { sub?: string; onSubC
                 platform={t('quick.androidName')}
                 loading={pdaRows === null}
                 row={pdaRows?.[0] ?? null}
-                qrOrigin={qrOrigin}
+                qrBase={qrBase}
                 manageTabLabel={t('tabs.android')}
                 onGoManage={() => switchTo('android')}
               />
@@ -558,7 +567,7 @@ export function DownloadCenter({ sub = '', onSubChange }: { sub?: string; onSubC
             <div style={{ fontSize: 13, fontWeight: 600, margin: '16px 0 8px' }}>
               {t('connection.title')}
             </div>
-            <ConnectionCard />
+            <ConnectionCard publicBaseUrl={publicBaseUrl} />
           </div>
         )}
 
@@ -586,7 +595,7 @@ export function DownloadCenter({ sub = '', onSubChange }: { sub?: string; onSubC
                 <div className="hint">{t('windows.emptyHint')}</div>
               </div>
             ) : (
-              <PackageTable rows={clientRows} qrOrigin={qrOrigin} deleting={deleting} onRemove={(row) => setPendingRemove({ kind: 'client', row })} updateActions={actions} />
+              <PackageTable rows={clientRows} qrBase={qrBase} deleting={deleting} onRemove={(row) => setPendingRemove({ kind: 'client', row })} updateActions={actions} />
             )}</UpdatePublishing>
           </>
         )}
@@ -619,7 +628,7 @@ export function DownloadCenter({ sub = '', onSubChange }: { sub?: string; onSubC
                 <div className="hint">{t('android.emptyHint')}</div>
               </div>
             ) : (
-              <PackageTable rows={pdaRows} qrOrigin={qrOrigin} deleting={deleting} onRemove={(row) => setPendingRemove({ kind: 'pda', row })} updateActions={actions} />
+              <PackageTable rows={pdaRows} qrBase={qrBase} deleting={deleting} onRemove={(row) => setPendingRemove({ kind: 'pda', row })} updateActions={actions} />
             )}</UpdatePublishing>
           </>
         )}

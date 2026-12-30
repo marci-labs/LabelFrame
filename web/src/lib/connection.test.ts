@@ -1,7 +1,7 @@
 // 连接地址候选选择纯函数单测（下载中心「连接信息」卡地址默认选择规则）。
 
 import { describe, expect, it } from 'vitest'
-import { deriveBasePath, joinAddress, pickDefaultAddress, pickDisplayAddress } from './connection'
+import { currentPageBasePath, deriveBasePath, joinAddress, packageQrBase, pickDefaultAddress, pickDisplayAddress } from './connection'
 
 describe('pickDefaultAddress（默认地址选择规则，迭代 118 · #272）', () => {
   it('origin 主机在候选内：原样使用当前 origin（AC-05 匹配优先）', () => {
@@ -69,6 +69,36 @@ describe('deriveBasePath（部署子路径前缀推导）', () => {
     expect(deriveBasePath('http://x/labelframe')).toBe('')
     // @ts-expect-error 运行时防御：非字符串输入
     expect(deriveBasePath(null)).toBe('')
+  })
+
+  it('结尾 index.html 形态入口与目录形态等价（大小写不敏感）', () => {
+    expect(deriveBasePath('/index.html')).toBe('')
+    expect(deriveBasePath('/labelframe/index.html')).toBe('/labelframe')
+    expect(deriveBasePath('/labelframe/Index.html')).toBe('/labelframe')
+    // 非结尾位置的 index.html 不剥离
+    expect(deriveBasePath('/index.html/x')).toBe('/index.html/x')
+  })
+})
+
+describe('currentPageBasePath（页面部署前缀读取）', () => {
+  it('非浏览器环境（无 window）：空串兜底', () => {
+    expect(currentPageBasePath()).toBe('')
+  })
+})
+
+describe('packageQrBase（下载二维码地址基：通告优先）', () => {
+  it('通告非空：直接采用通告值（去尾斜杠），不叠加页面 origin / 部署前缀', () => {
+    expect(packageQrBase('https://print.example.com', 'http://localhost:53961', '/labelframe')).toBe('https://print.example.com')
+    expect(packageQrBase('https://print.example.com/gw/', 'http://192.168.1.9:53961', '/labelframe')).toBe(
+      'https://print.example.com/gw',
+    )
+  })
+
+  it('无通告（null / undefined / 空串 / 空白）：页面 origin + 部署前缀', () => {
+    expect(packageQrBase(null, 'http://192.168.1.9:53961', '/labelframe')).toBe('http://192.168.1.9:53961/labelframe')
+    expect(packageQrBase(undefined, 'http://192.168.1.9:53961', '/labelframe')).toBe('http://192.168.1.9:53961/labelframe')
+    expect(packageQrBase('', 'http://192.168.1.9:53961', '')).toBe('http://192.168.1.9:53961')
+    expect(packageQrBase('   ', 'http://192.168.1.9:53961', '/labelframe')).toBe('http://192.168.1.9:53961/labelframe')
   })
 })
 

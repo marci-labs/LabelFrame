@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// getServerBaseUrl 双构建分支——client 构建保持现状（默认 53961 / localStorage 兜底 / setServerBaseUrl 内存更新）
-// server 构建恒同源相对路径 ''（不读 localStorage / 机器级配置，避免局域网访问时回环错连 / 残留地址错连）。
+// getServerBaseUrl 双构建分支——client 构建保持现状（默认 53961 / localStorage 兜底 / setServerBaseUrl 内存更新）；
+// server 构建为页面部署前缀（根路径 ''，反向代理子路径部署为该前缀；不读 localStorage / 机器级配置，
+// 避免局域网访问时回环错连 / 残留地址错连）。
 // 两分支均用 vi.doMock('../lib/uiMode') 显式注入（不依赖进程 env），任何 VITE_UI_MODE 环境下结果稳定。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,6 +15,10 @@ type ClientModule = {
   setServerBaseUrl: typeof SetServerBaseUrlFn
   probeHealthz: typeof ProbeHealthzFn
   pluginPackageDownloadUrl: typeof import('./client')['pluginPackageDownloadUrl']
+  clientPackageDownloadUrl: typeof import('./client')['clientPackageDownloadUrl']
+  pdaPackageDownloadUrl: typeof import('./client')['pdaPackageDownloadUrl']
+  clientPackageDownloadPath: typeof import('./client')['clientPackageDownloadPath']
+  pdaPackageDownloadPath: typeof import('./client')['pdaPackageDownloadPath']
   localApi: typeof import('./client')['localApi']
   serverApi: typeof import('./client')['serverApi']
   /* * ：超时分档可变配置——测试注入秒级短超时验证超时分支。 */
@@ -60,10 +65,42 @@ describe('client 构建（VITE_UI_MODE=client）：getServerBaseUrl 保持现状
   })
 })
 
-describe('server 构建（K1）：getServerBaseUrl 恒同源相对路径', () => {
-  it('返回 ""（同源相对路径）', async () => {
+describe('server 构建（K1）：getServerBaseUrl = 页面部署前缀（不读配置）', () => {
+  afterEach(() => {
+    // 子路径用例改写了 pathname，还原根路径形态
+    window.history.pushState({}, '', '/')
+  })
+
+  it('根路径部署：返回 ""（同源相对路径）', async () => {
     const mod = await loadClient('server')
     expect(mod.getServerBaseUrl()).toBe('')
+  })
+
+  it('子路径部署：由 pathname 推导——/labelframe/、/labelframe（无尾斜杠）、/labelframe/index.html 均为 /labelframe', async () => {
+    const mod = await loadClient('server')
+    window.history.pushState({}, '', '/labelframe/')
+    expect(mod.getServerBaseUrl()).toBe('/labelframe')
+    window.history.pushState({}, '', '/labelframe')
+    expect(mod.getServerBaseUrl()).toBe('/labelframe')
+    window.history.pushState({}, '', '/labelframe/index.html')
+    expect(mod.getServerBaseUrl()).toBe('/labelframe')
+  })
+
+  it('API 请求落在部署前缀下（请求时读取页面路径，而非模块加载时固化）', async () => {
+    const mod = await loadClient('server')
+    // 每次调用返回新的 Response（同一实例的响应体只能消费一次）
+    const fetchStub = vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify([]), { status: 200 })))
+    vi.stubGlobal('fetch', fetchStub)
+    try {
+      window.history.pushState({}, '', '/labelframe/')
+      await mod.serverApi.listClientPackages()
+      expect((fetchStub.mock.calls[0] as [string])[0]).toBe('/labelframe/api/client-packages')
+      window.history.pushState({}, '', '/')
+      await mod.serverApi.listClientPackages()
+      expect((fetchStub.mock.calls[1] as [string])[0]).toBe('/api/client-packages')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('不读 localStorage：残留旧值（如客户端 53960 / 服务端地址）也不生效', async () => {
@@ -72,10 +109,38 @@ describe('server 构建（K1）：getServerBaseUrl 恒同源相对路径', () =>
     expect(mod.getServerBaseUrl()).toBe('')
   })
 
-  it('setServerBaseUrl 不生效（server 构建下地址固定同源，AppContext 也不会调用）', async () => {
+  it('setServerBaseUrl 不生效（server 构建下地址由页面路径决定，AppContext 也不会调用）', async () => {
     const mod = await loadClient('server')
     mod.setServerBaseUrl('http://192.168.1.9:53961')
     expect(mod.getServerBaseUrl()).toBe('')
+  })
+})
+
+describe('下载地址：server 构建随页面部署前缀，client 构建为配置的服务端地址', () => {
+  afterEach(() => {
+    window.history.pushState({}, '', '/')
+  })
+
+  it('下载路径相对 API 根、不含前缀（二维码拼接用）', async () => {
+    const mod = await loadClient('server')
+    expect(mod.clientPackageDownloadPath('a b.msi')).toBe('/api/client-packages/a%20b.msi')
+    expect(mod.pdaPackageDownloadPath('x.apk')).toBe('/api/pda-packages/x.apk')
+  })
+
+  it('server 构建子路径：三类下载 URL = 部署前缀 + 路径', async () => {
+    window.history.pushState({}, '', '/labelframe/')
+    const mod = await loadClient('server')
+    expect(mod.clientPackageDownloadUrl('c.msi')).toBe('/labelframe/api/client-packages/c.msi')
+    expect(mod.pdaPackageDownloadUrl('p.apk')).toBe('/labelframe/api/pda-packages/p.apk')
+    expect(mod.pluginPackageDownloadUrl('q.lfplugin')).toBe('/labelframe/api/plugin-packages/q.lfplugin')
+  })
+
+  it('client 构建：配置的服务端地址 + 路径（绝对地址，与页面路径无关）', async () => {
+    window.history.pushState({}, '', '/labelframe/')
+    const mod = await loadClient('client')
+    mod.setServerBaseUrl('http://192.168.1.9:53961')
+    expect(mod.clientPackageDownloadUrl('c.msi')).toBe('http://192.168.1.9:53961/api/client-packages/c.msi')
+    expect(mod.pdaPackageDownloadUrl('p.apk')).toBe('http://192.168.1.9:53961/api/pda-packages/p.apk')
   })
 })
 
